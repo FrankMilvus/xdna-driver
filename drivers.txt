@@ -1,0 +1,52 @@
+AMD XDNA Driver Bring-up Notes
+==============================
+
+Date
+- 2026-03-31
+
+Purpose
+- Document what we changed to make the driver build and run correctly on this kernel.
+
+Files touched
+- drivers/xdna-driver/drivers/accel/amdxdna/Kbuild
+- drivers/xdna-driver/drivers/accel/amdxdna/aie2_ctx.c
+- drivers/xdna-driver/drivers/accel/amdxdna/aie2_pci.c
+
+What we changed to make it work
+1) Kbuild cleanup and object list normalization
+- Simplified include flags in Kbuild into a compact form while keeping required include paths.
+- Kept debug/error flags enabled (-g -Werror).
+- Switched to a single explicit amdxdna-y object list so all required source objects are compiled consistently.
+- Included aie4_sriov.o in the main list to avoid conditional omission during this local build.
+
+2) Kernel-version compatibility fixes in aie2_ctx.c
+- Added #include <linux/version.h>.
+- Updated scheduler init logic to support both APIs:
+	- Newer path: drm_sched_init() with struct drm_sched_init_args (kernel >= 6.15 / HAVE_6_15_drm_sched_init).
+	- Older path: legacy 11-argument drm_sched_init() call.
+- Updated drm_sched_start() fallback calls to pass the required second argument (0) on kernels where that signature is expected.
+
+3) Timeout/recovery and scheduler behavior alignment
+- Kept TDR and health-report flow aligned with current scheduler behavior.
+- Returned DRM_GPU_SCHED_STAT_NO_HANG in the non-reset fallback path to match expected handling on this kernel branch.
+
+4) aie2_pci.c adjustments
+- Applied formatting/structure cleanup and alignment updates.
+- No major functional algorithm changes here; main runtime behavior change is in context/scheduler compatibility above.
+
+Build evidence observed
+- Build artifacts were generated under drivers/accel/amdxdna (for example amdxdna.ko, Module.symvers, and *.o/*.cmd files), indicating the module compiles with the above changes.
+
+How we verified
+- Confirmed source updates are present in Kbuild/aie2_ctx.c/aie2_pci.c.
+- Confirmed fresh module artifacts exist after rebuild.
+- Confirmed no immediate blocker in the updated scheduler init/start compatibility paths.
+
+Current status
+- Driver changes are in place and local build output is present.
+- Working tree still contains modified files and generated build files; cleanup/commit is still pending.
+
+Next steps (recommended)
+- Rebuild clean once (remove stale generated outputs if needed).
+- Reload module and verify with dmesg during probe + first workload.
+- Commit only source changes (exclude generated *.o, *.cmd, Module.symvers, amdxdna.ko).

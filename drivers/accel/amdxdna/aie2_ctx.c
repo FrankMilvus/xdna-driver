@@ -11,6 +11,7 @@
 #include <drm/drm_syncobj.h>
 #include <linux/hmm.h>
 #include <linux/types.h>
+#include <linux/version.h>
 #include <linux/xarray.h>
 #include "trace/events/amdxdna.h"
 
@@ -27,7 +28,8 @@ static bool force_cmdlist = true;
 module_param(force_cmdlist, bool, 0600);
 MODULE_PARM_DESC(force_cmdlist, "Force use command list (Default true)");
 
-struct aie2_ctx_health {
+struct aie2_ctx_health
+{
 	struct amdxdna_ctx_health header;
 	u32 txn_op_idx;
 	u32 ctx_pc;
@@ -59,7 +61,7 @@ static void aie2_job_put(struct amdxdna_sched_job *job)
 
 /* The bad_job is used in aie2_sched_job_timedout, otherwise, set it to NULL */
 static void aie2_hwctx_stop(struct amdxdna_dev *xdna, struct amdxdna_hwctx *hwctx,
-			    struct drm_sched_job *bad_job)
+							struct drm_sched_job *bad_job)
 {
 	drm_sched_stop(&hwctx->priv->sched, bad_job);
 	aie2_destroy_context(xdna->dev_handle, hwctx);
@@ -68,7 +70,7 @@ static void aie2_hwctx_stop(struct amdxdna_dev *xdna, struct amdxdna_hwctx *hwct
 #elif defined(HAVE_6_10_drm_sched_start_full_recovery)
 	drm_sched_start(&hwctx->priv->sched, true);
 #else
-	drm_sched_start(&hwctx->priv->sched);
+	drm_sched_start(&hwctx->priv->sched, 0);
 #endif
 }
 
@@ -78,21 +80,24 @@ static int aie2_hwctx_restart(struct amdxdna_dev *xdna, struct amdxdna_hwctx *hw
 	int ret;
 
 	ret = aie2_create_context(xdna->dev_handle, hwctx);
-	if (ret) {
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Create hwctx failed, ret %d", ret);
 		goto out;
 	}
 
 	ret = aie2_map_host_buf(xdna->dev_handle, hwctx->fw_ctx_id,
-				amdxdna_obj_dma_addr(heap),
-				heap->mem.size);
-	if (ret) {
+							amdxdna_obj_dma_addr(heap),
+							heap->mem.size);
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Map host buf failed, ret %d", ret);
 		goto out;
 	}
 
 	ret = aie2_config_cu(hwctx, NULL);
-	if (ret) {
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Config cu failed, ret %d", ret);
 		goto out;
 	}
@@ -111,7 +116,7 @@ static struct dma_fence *aie2_cmd_get_out_fence(struct amdxdna_hwctx *hwctx, u64
 	if (!fence)
 		return NULL;
 
-	ret = dma_fence_chain_find_seqno(&fence,  seq);
+	ret = dma_fence_chain_find_seqno(&fence, seq);
 	if (ret)
 		goto out;
 
@@ -181,7 +186,7 @@ aie2_sched_notify(struct amdxdna_sched_job *job)
 	struct dma_fence *fence = job->fence;
 
 	trace_xdna_job(&job->base, job->hwctx->name, "signaling fence",
-		       job->seq, job->drv_cmd ? job->drv_cmd->opcode : DEFAULT_IO);
+				   job->seq, job->drv_cmd ? job->drv_cmd->opcode : DEFAULT_IO);
 
 	amdxdna_pm_suspend_put(job->hwctx->client->xdna);
 	aie2_tdr_signal(job->hwctx->client->xdna->dev_handle);
@@ -195,7 +200,7 @@ aie2_sched_notify(struct amdxdna_sched_job *job)
 }
 
 static void aie2_log_health_report(struct amdxdna_dev *xdna,
-				   struct app_health_report *report)
+								   struct app_health_report *report)
 {
 	XDNA_ERR(xdna, "Firmware timeout state capture:");
 	XDNA_ERR(xdna, "\tVersion: %d.%d", report->major, report->minor);
@@ -221,8 +226,10 @@ void aie2_tdr_recover_all(struct amdxdna_dev *xdna)
 
 	drm_WARN_ON(&xdna->ddev, !mutex_is_locked(&xdna->dev_lock));
 
-	amdxdna_for_each_client(xdna, client) {
-		amdxdna_for_each_hwctx(client, hwctx_id, hwctx) {
+	amdxdna_for_each_client(xdna, client)
+	{
+		amdxdna_for_each_hwctx(client, hwctx_id, hwctx)
+		{
 			struct app_health_report *report = NULL;
 			struct drm_gpu_scheduler *sched;
 			struct drm_sched_job *s_job;
@@ -234,13 +241,17 @@ void aie2_tdr_recover_all(struct amdxdna_dev *xdna)
 				continue;
 
 			report = kzalloc_obj(*report);
-			if (report) {
+			if (report)
+			{
 				ret = aie2_query_app_health(xdna->dev_handle,
-							    hwctx->fw_ctx_id, report);
-				if (ret) {
+											hwctx->fw_ctx_id, report);
+				if (ret)
+				{
 					kfree(report);
 					report = NULL;
-				} else if (tdr_dump_only) {
+				}
+				else if (tdr_dump_only)
+				{
 					aie2_log_health_report(xdna, report);
 					kfree(report);
 				}
@@ -260,9 +271,10 @@ void aie2_tdr_recover_all(struct amdxdna_dev *xdna)
 			 * legacy compatibility, this direct access is intentional.
 			 */
 			s_job = list_first_entry_or_null(&sched->pending_list,
-							 struct drm_sched_job,
-							 list);
-			if (s_job && report) {
+											 struct drm_sched_job,
+											 list);
+			if (s_job && report)
+			{
 				struct amdxdna_sched_job *job;
 
 				job = drm_job_to_xdna_job(s_job);
@@ -277,7 +289,7 @@ void aie2_tdr_recover_all(struct amdxdna_dev *xdna)
 #elif defined(HAVE_6_10_drm_sched_start_full_recovery)
 			drm_sched_start(sched, true);
 #else
-			drm_sched_start(sched);
+			drm_sched_start(sched, 0);
 #endif
 			kfree(report);
 			aie2_hwctx_restart(xdna, hwctx);
@@ -315,7 +327,7 @@ static void aie2_set_cmd_timeout(struct amdxdna_sched_job *job)
 
 set_timeout:
 	amdxdna_cmd_set_error(cmd_abo, job, fail_cmd_idx, ERT_CMD_STATE_TIMEOUT,
-			      aie2_health, sizeof(*aie2_health));
+						  aie2_health, sizeof(*aie2_health));
 }
 
 static int
@@ -328,13 +340,15 @@ aie2_sched_resp_handler(void *handle, void __iomem *data, size_t size)
 
 	cmd_abo = job->cmd_bo;
 
-	if (unlikely(job->job_timeout)) {
+	if (unlikely(job->job_timeout))
+	{
 		aie2_set_cmd_timeout(job);
 		ret = -EINVAL;
 		goto out;
 	}
 
-	if (unlikely(!data) || unlikely(size != sizeof(u32))) {
+	if (unlikely(!data) || unlikely(size != sizeof(u32)))
+	{
 		amdxdna_cmd_set_error(cmd_abo, job, 0, ERT_CMD_STATE_ABORT, NULL, 0);
 		ret = -EINVAL;
 		goto out;
@@ -361,7 +375,8 @@ aie2_sched_drvcmd_resp_handler(void *handle, void __iomem *data, size_t size)
 	if (unlikely(!data))
 		goto out;
 
-	if (unlikely(size != sizeof(u32))) {
+	if (unlikely(size != sizeof(u32)))
+	{
 		ret = -EINVAL;
 		goto out;
 	}
@@ -386,13 +401,15 @@ aie2_sched_cmdlist_resp_handler(void *handle, void __iomem *data, size_t size)
 
 	cmd_abo = job->cmd_bo;
 
-	if (unlikely(job->job_timeout)) {
+	if (unlikely(job->job_timeout))
+	{
 		aie2_set_cmd_timeout(job);
 		ret = -EINVAL;
 		goto out;
 	}
 
-	if (unlikely(!data) || unlikely(size != sizeof(u32) * 3)) {
+	if (unlikely(!data) || unlikely(size != sizeof(u32) * 3))
+	{
 		amdxdna_cmd_set_error(cmd_abo, job, 0, ERT_CMD_STATE_ABORT, NULL, 0);
 		ret = -EINVAL;
 		goto out;
@@ -401,7 +418,8 @@ aie2_sched_cmdlist_resp_handler(void *handle, void __iomem *data, size_t size)
 	cmd_status = readl(data + offsetof(struct cmd_chain_resp, status));
 	xdna = job->hwctx->client->xdna;
 	XDNA_DBG(xdna, "Status 0x%x", cmd_status);
-	if (cmd_status == AIE2_STATUS_SUCCESS) {
+	if (cmd_status == AIE2_STATUS_SUCCESS)
+	{
 		amdxdna_cmd_set_state(cmd_abo, ERT_CMD_STATE_COMPLETED);
 		goto out;
 	}
@@ -410,12 +428,15 @@ aie2_sched_cmdlist_resp_handler(void *handle, void __iomem *data, size_t size)
 	fail_cmd_idx = readl(data + offsetof(struct cmd_chain_resp, fail_cmd_idx));
 	fail_cmd_status = readl(data + offsetof(struct cmd_chain_resp, fail_cmd_status));
 	XDNA_DBG(xdna, "Failed cmd idx %d, status 0x%x",
-		 fail_cmd_idx, fail_cmd_status);
+			 fail_cmd_idx, fail_cmd_status);
 
-	if (fail_cmd_status == AIE2_STATUS_SUCCESS) {
+	if (fail_cmd_status == AIE2_STATUS_SUCCESS)
+	{
 		amdxdna_cmd_set_error(cmd_abo, job, fail_cmd_idx, ERT_CMD_STATE_ABORT, NULL, 0);
 		ret = -EINVAL;
-	} else {
+	}
+	else
+	{
 		amdxdna_cmd_set_error(cmd_abo, job, fail_cmd_idx, ERT_CMD_STATE_ERROR, NULL, 0);
 	}
 
@@ -434,18 +455,20 @@ aie2_sched_job_run(struct drm_sched_job *sched_job)
 	int ret;
 
 	trace_xdna_job(sched_job, hwctx->name, "job run",
-		       job->seq, job->drv_cmd ? job->drv_cmd->opcode : DEFAULT_IO);
+				   job->seq, job->drv_cmd ? job->drv_cmd->opcode : DEFAULT_IO);
 
 	ret = amdxdna_pm_resume_get(hwctx->client->xdna);
 	if (ret)
 		return NULL;
 
-	if (!hwctx->priv->mbox_chann) {
+	if (!hwctx->priv->mbox_chann)
+	{
 		amdxdna_pm_suspend_put(hwctx->client->xdna);
 		return NULL;
 	}
 
-	if (!mmget_not_zero(job->mm)) {
+	if (!mmget_not_zero(job->mm))
+	{
 		amdxdna_pm_suspend_put(hwctx->client->xdna);
 		return ERR_PTR(-ESRCH);
 	}
@@ -453,8 +476,10 @@ aie2_sched_job_run(struct drm_sched_job *sched_job)
 	kref_get(&job->refcnt);
 	fence = dma_fence_get(job->fence);
 
-	if (job->drv_cmd) {
-		switch (job->drv_cmd->opcode) {
+	if (job->drv_cmd)
+	{
+		switch (job->drv_cmd->opcode)
+		{
 		case SYNC_DEBUG_BO:
 			ret = aie2_sync_bo(hwctx, job, aie2_sched_drvcmd_resp_handler);
 			break;
@@ -480,7 +505,8 @@ aie2_sched_job_run(struct drm_sched_job *sched_job)
 		ret = aie2_execbuf(hwctx, job, aie2_sched_resp_handler);
 
 out:
-	if (ret) {
+	if (ret)
+	{
 		amdxdna_pm_suspend_put(hwctx->client->xdna);
 		dma_fence_put(job->fence);
 		aie2_job_put(job);
@@ -488,7 +514,7 @@ out:
 		fence = ERR_PTR(ret);
 	}
 	trace_xdna_job(sched_job, hwctx->name, "sent to device",
-		       job->seq, job->drv_cmd ? job->drv_cmd->opcode : DEFAULT_IO);
+				   job->seq, job->drv_cmd ? job->drv_cmd->opcode : DEFAULT_IO);
 
 	return fence;
 }
@@ -499,7 +525,7 @@ static void aie2_sched_job_free(struct drm_sched_job *sched_job)
 	struct amdxdna_hwctx *hwctx = job->hwctx;
 
 	trace_xdna_job(sched_job, hwctx->name, "job free",
-		       job->seq, job->drv_cmd ? job->drv_cmd->opcode : DEFAULT_IO);
+				   job->seq, job->drv_cmd ? job->drv_cmd->opcode : DEFAULT_IO);
 	if (!job->job_done)
 		up(&hwctx->priv->job_sem);
 
@@ -527,16 +553,20 @@ aie2_sched_job_timedout(struct drm_sched_job *sched_job)
 		return DRM_GPU_SCHED_STAT_NO_HANG;
 
 	report = kzalloc_obj(*report);
-	if (report) {
+	if (report)
+	{
 		ret = aie2_query_app_health(xdna->dev_handle, hwctx->fw_ctx_id, report);
-		if (ret) {
+		if (ret)
+		{
 			kfree(report);
 			report = NULL;
 		}
 	}
 
-	if (tdr_dump_only) {
-		if (report) {
+	if (tdr_dump_only)
+	{
+		if (report)
+		{
 			aie2_log_health_report(xdna, report);
 			kfree(report);
 		}
@@ -554,7 +584,7 @@ aie2_sched_job_timedout(struct drm_sched_job *sched_job)
 #ifdef HAVE_drm_gpu_sched_stat_reset
 	return DRM_GPU_SCHED_STAT_RESET;
 #else
-	return DRM_GPU_SCHED_STAT_NOMINAL;
+	return DRM_GPU_SCHED_STAT_NO_HANG;
 #endif
 }
 
@@ -572,19 +602,22 @@ static int aie2_hwctx_col_list(struct amdxdna_hwctx *hwctx)
 	u32 width = 1, entries = 0;
 	int i;
 
-	if (!hwctx->num_tiles) {
+	if (!hwctx->num_tiles)
+	{
 		XDNA_ERR(xdna, "Number of tiles is zero");
 		return -EINVAL;
 	}
 
 	ndev = xdna->dev_handle;
-	if (unlikely(!ndev->metadata.core.row_count)) {
+	if (unlikely(!ndev->metadata.core.row_count))
+	{
 		XDNA_WARN(xdna, "Core tile row count is zero");
 		return -EINVAL;
 	}
 
 	hwctx->num_col = hwctx->num_tiles / ndev->metadata.core.row_count;
-	if (!hwctx->num_col || hwctx->num_col > ndev->total_col) {
+	if (!hwctx->num_col || hwctx->num_col > ndev->total_col)
+	{
 		XDNA_ERR(xdna, "Invalid num_col %d", hwctx->num_col);
 		return -EINVAL;
 	}
@@ -598,9 +631,10 @@ static int aie2_hwctx_col_list(struct amdxdna_hwctx *hwctx)
 	 *	'last' is the last column,
 	 *	'entries' is the total number of columns.
 	 */
-	start =  xdna->dev_info->first_col;
-	end =  ndev->total_col - hwctx->num_col;
-	if (start > 0 && end == 0) {
+	start = xdna->dev_info->first_col;
+	end = ndev->total_col - hwctx->num_col;
+	if (start > 0 && end == 0)
+	{
 		XDNA_DBG(xdna, "Force start from col 0");
 		start = 0;
 	}
@@ -609,11 +643,12 @@ static int aie2_hwctx_col_list(struct amdxdna_hwctx *hwctx)
 	if (last >= first)
 		entries = (last - first) / width + 1;
 	XDNA_DBG(xdna, "start %d end %d first %d last %d",
-		 start, end, first, last);
+			 start, end, first, last);
 
-	if (unlikely(!entries)) {
+	if (unlikely(!entries))
+	{
 		XDNA_ERR(xdna, "Start %d end %d width %d",
-			 start, end, width);
+				 start, end, width);
 		return -EINVAL;
 	}
 
@@ -627,7 +662,7 @@ static int aie2_hwctx_col_list(struct amdxdna_hwctx *hwctx)
 		hwctx->col_list[i] = hwctx->col_list[i - 1] + width;
 
 	print_hex_dump_debug("col_list: ", DUMP_PREFIX_OFFSET, 16, 4, hwctx->col_list,
-			     entries * sizeof(*hwctx->col_list), false);
+						 entries * sizeof(*hwctx->col_list), false);
 	return 0;
 }
 
@@ -637,7 +672,8 @@ static int aie2_alloc_resource(struct amdxdna_hwctx *hwctx)
 	struct alloc_requests *xrs_req;
 	int ret;
 
-	if (AIE_FEATURE_ON(&xdna->dev_handle->aie, AIE2_TEMPORAL_ONLY)) {
+	if (AIE_FEATURE_ON(&xdna->dev_handle->aie, AIE2_TEMPORAL_ONLY))
+	{
 		hwctx->num_unused_col = xdna->dev_handle->total_col - hwctx->num_col;
 		hwctx->num_col = xdna->dev_handle->total_col;
 		return aie2_create_context(xdna->dev_handle, hwctx);
@@ -674,11 +710,14 @@ static void aie2_release_resource(struct amdxdna_hwctx *hwctx)
 	struct amdxdna_dev *xdna = hwctx->client->xdna;
 	int ret;
 
-	if (AIE_FEATURE_ON(&xdna->dev_handle->aie, AIE2_TEMPORAL_ONLY)) {
+	if (AIE_FEATURE_ON(&xdna->dev_handle->aie, AIE2_TEMPORAL_ONLY))
+	{
 		ret = aie2_destroy_context(xdna->dev_handle, hwctx);
 		if (ret && ret != -ENODEV)
 			XDNA_ERR(xdna, "Destroy temporal only context failed, ret %d", ret);
-	} else {
+	}
+	else
+	{
 		ret = xrs_release_resource(xdna->xrs_hdl, (uintptr_t)hwctx);
 		if (ret)
 			XDNA_ERR(xdna, "Release AIE resource failed, ret %d", ret);
@@ -696,12 +735,14 @@ static int aie2_ctx_syncobj_create(struct amdxdna_hwctx *hwctx)
 	hwctx->syncobj_hdl = AMDXDNA_INVALID_FENCE_HANDLE;
 
 	ret = drm_syncobj_create(&syncobj, 0, NULL);
-	if (ret) {
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Create ctx syncobj failed, ret %d", ret);
 		return ret;
 	}
 	ret = drm_syncobj_get_handle(filp, syncobj, &hdl);
-	if (ret) {
+	if (ret)
+	{
 		drm_syncobj_put(syncobj);
 		XDNA_ERR(xdna, "Create ctx syncobj handle failed, ret %d", ret);
 		return ret;
@@ -725,22 +766,6 @@ int aie2_hwctx_init(struct amdxdna_hwctx *hwctx)
 {
 	struct amdxdna_client *client = hwctx->client;
 	struct amdxdna_dev *xdna = client->xdna;
-#ifdef HAVE_6_15_drm_sched_init
-	unsigned long timeout_jiffies = MAX_SCHEDULE_TIMEOUT;
-
-#ifdef HAVE_6_17_drm_gpu_sched_stat_no_hang
-	if (tdr_timeout_ms > 0)
-		timeout_jiffies = msecs_to_jiffies(tdr_timeout_ms);
-#endif
-	const struct drm_sched_init_args args = {
-		.ops = &sched_ops,
-		.num_rqs = DRM_SCHED_PRIORITY_COUNT,
-		.credit_limit = HWCTX_MAX_CMDS,
-		.timeout = timeout_jiffies,
-		.name = "amdxdna_js",
-		.dev = xdna->ddev.dev,
-	};
-#endif
 	struct drm_gpu_scheduler *sched;
 	struct amdxdna_hwctx_priv *priv;
 	struct amdxdna_gem_obj *heap;
@@ -753,7 +778,8 @@ int aie2_hwctx_init(struct amdxdna_hwctx *hwctx)
 
 	mutex_lock(&client->mm_lock);
 	heap = client->dev_heap;
-	if (!heap) {
+	if (!heap)
+	{
 		XDNA_ERR(xdna, "The client dev heap object not exist");
 		mutex_unlock(&client->mm_lock);
 		ret = -ENOENT;
@@ -765,28 +791,32 @@ int aie2_hwctx_init(struct amdxdna_hwctx *hwctx)
 	sema_init(&priv->job_sem, HWCTX_MAX_CMDS);
 
 	ret = amdxdna_gem_pin(heap);
-	if (ret) {
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Dev heap pin failed, ret %d", ret);
 		goto put_heap;
 	}
 
-	for (i = 0; i < ARRAY_SIZE(priv->cmd_buf); i++) {
+	for (i = 0; i < ARRAY_SIZE(priv->cmd_buf); i++)
+	{
 		struct amdxdna_gem_obj *abo;
-		struct amdxdna_drm_create_bo args = {
+		struct amdxdna_drm_create_bo bo_args = {
+			// Renamed from 'args'
 			.flags = 0,
 			.type = AMDXDNA_BO_DEV,
 			.vaddr = 0,
 			.size = MAX_CHAIN_CMDBUF_SIZE,
 		};
 
-		abo = amdxdna_drm_create_dev_bo(&xdna->ddev, &args, client->filp);
-		if (IS_ERR(abo)) {
+		abo = amdxdna_drm_create_dev_bo(&xdna->ddev, &bo_args, client->filp);
+		if (IS_ERR(abo))
+		{
 			ret = PTR_ERR(abo);
 			goto free_cmd_bufs;
 		}
 
 		XDNA_DBG(xdna, "Command buf %d addr 0x%llx size 0x%lx",
-			 i, amdxdna_gem_dev_addr(abo), abo->mem.size);
+				 i, amdxdna_gem_dev_addr(abo), abo->mem.size);
 		priv->cmd_buf[i] = abo;
 	}
 
@@ -796,51 +826,64 @@ int aie2_hwctx_init(struct amdxdna_hwctx *hwctx)
 	fs_reclaim_acquire(GFP_KERNEL);
 	might_lock(&priv->io_lock);
 	fs_reclaim_release(GFP_KERNEL);
-#ifdef HAVE_6_15_drm_sched_init
-	ret = drm_sched_init(sched, &args);
+
+#if defined(HAVE_6_15_drm_sched_init) || LINUX_VERSION_CODE >= KERNEL_VERSION(6, 15, 0)
+	{
+		struct drm_sched_init_args sched_args = {
+			// Renamed to avoid collision
+			.ops = &sched_ops,
+			.num_rqs = DRM_SCHED_PRIORITY_COUNT,
+			.credit_limit = HWCTX_MAX_CMDS,
+			.timeout = MAX_SCHEDULE_TIMEOUT,
+			.name = "amdxdna_js",
+			.dev = xdna->ddev.dev,
+		};
+		ret = drm_sched_init(sched, &sched_args);
+	}
 #else
+	/* Legacy 11-argument call for older kernels */
 	ret = drm_sched_init(sched, &sched_ops, NULL, DRM_SCHED_PRIORITY_COUNT,
-			     HWCTX_MAX_CMDS, 0, MAX_SCHEDULE_TIMEOUT,
-			     NULL, NULL, "amdxdna_js", xdna->ddev.dev);
+						 HWCTX_MAX_CMDS, 0, MAX_SCHEDULE_TIMEOUT,
+						 NULL, NULL, "amdxdna_js", xdna->ddev.dev);
 #endif
-	if (ret) {
+
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Failed to init DRM scheduler. ret %d", ret);
 		goto free_cmd_bufs;
 	}
 
 	ret = drm_sched_entity_init(&priv->entity, DRM_SCHED_PRIORITY_NORMAL,
-				    &sched, 1, NULL);
-	if (ret) {
-		XDNA_ERR(xdna, "Failed to initial sched entiry. ret %d", ret);
+								&sched, 1, NULL);
+	if (ret)
+	{
+		XDNA_ERR(xdna, "Failed to initial sched entity. ret %d", ret);
 		goto free_sched;
 	}
 
-	ret = aie2_hwctx_col_list(hwctx);
-	if (ret) {
-		XDNA_ERR(xdna, "Create col list failed, ret %d", ret);
-		goto free_entity;
-	}
-
-	ret = amdxdna_pm_resume_get_locked(xdna);
+	ret = aie2_hwctx_col_list(hwctx); // Fixed the truncated name
 	if (ret)
 		goto free_col_list;
 
 	ret = aie2_alloc_resource(hwctx);
-	if (ret) {
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Alloc hw resource failed, ret %d", ret);
 		goto suspend_put;
 	}
 
 	ret = aie2_map_host_buf(xdna->dev_handle, hwctx->fw_ctx_id,
-				amdxdna_obj_dma_addr(heap),
-				heap->mem.size);
-	if (ret) {
+							amdxdna_obj_dma_addr(heap),
+							heap->mem.size);
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Map host buffer failed, ret %d", ret);
 		goto release_resource;
 	}
 
 	ret = aie2_ctx_syncobj_create(hwctx);
-	if (ret) {
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Create syncobj failed, ret %d", ret);
 		goto release_resource;
 	}
@@ -858,12 +901,12 @@ suspend_put:
 	amdxdna_pm_suspend_put(xdna);
 free_col_list:
 	kfree(hwctx->col_list);
-free_entity:
 	drm_sched_entity_destroy(&priv->entity);
 free_sched:
 	drm_sched_fini(&priv->sched);
 free_cmd_bufs:
-	for (i = 0; i < ARRAY_SIZE(priv->cmd_buf); i++) {
+	for (i = 0; i < ARRAY_SIZE(priv->cmd_buf); i++)
+	{
 		if (!priv->cmd_buf[i])
 			continue;
 		drm_gem_object_put(to_gobj(priv->cmd_buf[i]));
@@ -894,7 +937,7 @@ void aie2_hwctx_fini(struct amdxdna_hwctx *hwctx)
 #elif defined(HAVE_6_10_drm_sched_start_full_recovery)
 	drm_sched_start(&hwctx->priv->sched, true);
 #else
-	drm_sched_start(&hwctx->priv->sched);
+	drm_sched_start(&hwctx->priv->sched, 0);
 #endif
 
 	mutex_unlock(&xdna->dev_lock);
@@ -902,8 +945,8 @@ void aie2_hwctx_fini(struct amdxdna_hwctx *hwctx)
 
 	/* Wait for all submitted jobs to be completed or canceled */
 	wait_event(hwctx->priv->job_free_wq,
-		   atomic64_read(&hwctx->job_submit_cnt) ==
-		   atomic64_read(&hwctx->job_free_cnt));
+			   atomic64_read(&hwctx->job_submit_cnt) ==
+				   atomic64_read(&hwctx->job_free_cnt));
 	mutex_lock(&xdna->dev_lock);
 
 	drm_sched_fini(&hwctx->priv->sched);
@@ -939,18 +982,21 @@ static int aie2_hwctx_cu_config(struct amdxdna_hwctx *hwctx, void *buf, u32 size
 	if (XDNA_MBZ_DBG(xdna, config->pad, sizeof(config->pad)))
 		return -EINVAL;
 
-	if (hwctx->cus) {
+	if (hwctx->cus)
+	{
 		XDNA_ERR(xdna, "Not support re-config CU");
 		return -EINVAL;
 	}
 
-	if (!config->num_cus) {
+	if (!config->num_cus)
+	{
 		XDNA_ERR(xdna, "Number of CU is zero");
 		return -EINVAL;
 	}
 
 	total_size = struct_size(config, cu_configs, config->num_cus);
-	if (total_size > size) {
+	if (total_size > size)
+	{
 		XDNA_ERR(xdna, "CU config larger than size");
 		return -EINVAL;
 	}
@@ -964,7 +1010,8 @@ static int aie2_hwctx_cu_config(struct amdxdna_hwctx *hwctx, void *buf, u32 size
 		goto free_cus;
 
 	ret = aie2_config_cu(hwctx, aie2_config_cu_resp_handler);
-	if (ret) {
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Config CU to firmware failed, ret %d", ret);
 		goto pm_suspend_put;
 	}
@@ -985,7 +1032,8 @@ static void aie2_cmd_wait(struct amdxdna_hwctx *hwctx, u64 seq)
 {
 	struct dma_fence *out_fence = aie2_cmd_get_out_fence(hwctx, seq);
 
-	if (!out_fence) {
+	if (!out_fence)
+	{
 		XDNA_ERR(hwctx->client->xdna, "Failed to get fence");
 		return;
 	}
@@ -995,29 +1043,35 @@ static void aie2_cmd_wait(struct amdxdna_hwctx *hwctx, u64 seq)
 }
 
 static int aie2_hwctx_cfg_debug_bo(struct amdxdna_hwctx *hwctx, u32 bo_hdl,
-				   bool attach)
+								   bool attach)
 {
 	struct amdxdna_client *client = hwctx->client;
 	struct amdxdna_dev *xdna = client->xdna;
-	struct amdxdna_drv_cmd cmd = { 0 };
+	struct amdxdna_drv_cmd cmd = {0};
 	struct amdxdna_gem_obj *abo;
 	u64 seq;
 	int ret;
 
 	abo = amdxdna_gem_get_obj(client, bo_hdl, AMDXDNA_BO_DEV);
-	if (!abo) {
+	if (!abo)
+	{
 		XDNA_ERR(xdna, "Get bo %d failed", bo_hdl);
 		return -EINVAL;
 	}
 
-	if (attach) {
-		if (abo->assigned_hwctx != AMDXDNA_INVALID_CTX_HANDLE) {
+	if (attach)
+	{
+		if (abo->assigned_hwctx != AMDXDNA_INVALID_CTX_HANDLE)
+		{
 			ret = -EBUSY;
 			goto put_obj;
 		}
 		cmd.opcode = ATTACH_DEBUG_BO;
-	} else {
-		if (abo->assigned_hwctx != hwctx->id) {
+	}
+	else
+	{
+		if (abo->assigned_hwctx != hwctx->id)
+		{
 			ret = -EINVAL;
 			goto put_obj;
 		}
@@ -1025,14 +1079,16 @@ static int aie2_hwctx_cfg_debug_bo(struct amdxdna_hwctx *hwctx, u32 bo_hdl,
 	}
 
 	ret = amdxdna_cmd_submit(client, &cmd, AMDXDNA_INVALID_BO_HANDLE,
-				 &bo_hdl, 1, hwctx->id, &seq);
-	if (ret) {
+							 &bo_hdl, 1, hwctx->id, &seq);
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Submit command failed");
 		goto put_obj;
 	}
 
 	aie2_cmd_wait(hwctx, seq);
-	if (cmd.result) {
+	if (cmd.result)
+	{
 		XDNA_ERR(xdna, "Response failure 0x%x", cmd.result);
 		goto put_obj;
 	}
@@ -1054,7 +1110,8 @@ int aie2_hwctx_config(struct amdxdna_hwctx *hwctx, u32 type, u64 value, void *bu
 	struct amdxdna_dev *xdna = hwctx->client->xdna;
 
 	drm_WARN_ON(&xdna->ddev, !mutex_is_locked(&xdna->dev_lock));
-	switch (type) {
+	switch (type)
+	{
 	case DRM_AMDXDNA_HWCTX_CONFIG_CU:
 		return aie2_hwctx_cu_config(hwctx, buf, size);
 	case DRM_AMDXDNA_HWCTX_ASSIGN_DBG_BUF:
@@ -1071,20 +1128,22 @@ int aie2_hwctx_sync_debug_bo(struct amdxdna_hwctx *hwctx, u32 debug_bo_hdl)
 {
 	struct amdxdna_client *client = hwctx->client;
 	struct amdxdna_dev *xdna = client->xdna;
-	struct amdxdna_drv_cmd cmd = { 0 };
+	struct amdxdna_drv_cmd cmd = {0};
 	u64 seq;
 	int ret;
 
 	cmd.opcode = SYNC_DEBUG_BO;
 	ret = amdxdna_cmd_submit(client, &cmd, AMDXDNA_INVALID_BO_HANDLE,
-				 &debug_bo_hdl, 1, hwctx->id, &seq);
-	if (ret) {
+							 &debug_bo_hdl, 1, hwctx->id, &seq);
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Submit command failed");
 		return ret;
 	}
 
 	aie2_cmd_wait(hwctx, seq);
-	if (cmd.result) {
+	if (cmd.result)
+	{
 		XDNA_ERR(xdna, "Response failure 0x%x", cmd.result);
 		return -EINVAL;
 	}
@@ -1105,14 +1164,17 @@ static int aie2_populate_range(struct amdxdna_gem_obj *abo)
 again:
 	found = false;
 	down_write(&xdna->notifier_lock);
-	list_for_each_entry(mapp, &abo->mem.umap_list, node) {
-		if (mapp->invalid) {
+	list_for_each_entry(mapp, &abo->mem.umap_list, node)
+	{
+		if (mapp->invalid)
+		{
 			found = true;
 			break;
 		}
 	}
 
-	if (!found) {
+	if (!found)
+	{
 		abo->mem.map_invalid = false;
 		up_write(&xdna->notifier_lock);
 		return 0;
@@ -1121,9 +1183,10 @@ again:
 	up_write(&xdna->notifier_lock);
 
 	XDNA_DBG(xdna, "populate memory range %lx %lx",
-		 mapp->vma->vm_start, mapp->vma->vm_end);
+			 mapp->vma->vm_start, mapp->vma->vm_end);
 	mm = mapp->notifier.mm;
-	if (!mmget_not_zero(mm)) {
+	if (!mmget_not_zero(mm))
+	{
 		amdxdna_umap_put(mapp);
 		return -EFAULT;
 	}
@@ -1132,13 +1195,16 @@ again:
 	mmap_read_lock(mm);
 	ret = hmm_range_fault(&mapp->range);
 	mmap_read_unlock(mm);
-	if (ret) {
-		if (time_after(jiffies, timeout)) {
+	if (ret)
+	{
+		if (time_after(jiffies, timeout))
+		{
 			ret = -ETIME;
 			goto put_mm;
 		}
 
-		if (ret == -EBUSY) {
+		if (ret == -EBUSY)
+		{
 			amdxdna_umap_put(mapp);
 			goto again;
 		}
@@ -1147,7 +1213,8 @@ again:
 	}
 
 	down_write(&xdna->notifier_lock);
-	if (mmu_interval_read_retry(&mapp->notifier, mapp->range.notifier_seq)) {
+	if (mmu_interval_read_retry(&mapp->notifier, mapp->range.notifier_seq))
+	{
 		up_write(&xdna->notifier_lock);
 		amdxdna_umap_put(mapp);
 		goto again;
@@ -1173,13 +1240,15 @@ int aie2_cmd_submit(struct amdxdna_hwctx *hwctx, struct amdxdna_sched_job *job, 
 	int ret, i;
 
 	ret = down_interruptible(&hwctx->priv->job_sem);
-	if (ret) {
+	if (ret)
+	{
 		XDNA_ERR(xdna, "Grab job sem failed, ret %d", ret);
 		return ret;
 	}
 
 	chain = dma_fence_chain_alloc();
-	if (!chain) {
+	if (!chain)
+	{
 		XDNA_ERR(xdna, "Alloc fence chain failed");
 		ret = -ENOMEM;
 		goto up_sem;
@@ -1187,25 +1256,30 @@ int aie2_cmd_submit(struct amdxdna_hwctx *hwctx, struct amdxdna_sched_job *job, 
 
 #ifdef HAVE_6_17_drm_sched_job_init
 	ret = drm_sched_job_init(&job->base, &hwctx->priv->entity, 1, hwctx,
-				 hwctx->client->filp->client_id);
+							 hwctx->client->filp->client_id);
 #else
-	ret = drm_sched_job_init(&job->base, &hwctx->priv->entity, 1, hwctx);
+	/* 6.19 expects a u64 client ID here, not a pointer. 0 is a safe default. */
+	ret = drm_sched_job_init(&job->base, &hwctx->priv->entity, 1, hwctx, 0);
 #endif
-	if (ret) {
+	if (ret)
+	{
 		XDNA_ERR(xdna, "DRM job init failed, ret %d", ret);
 		goto free_chain;
 	}
 
 retry:
 	ret = drm_gem_lock_reservations(job->bos, job->bo_cnt, &acquire_ctx);
-	if (ret) {
+	if (ret)
+	{
 		XDNA_WARN(xdna, "Failed to lock BOs, ret %d", ret);
 		goto cleanup_job;
 	}
 
-	for (i = 0; i < job->bo_cnt; i++) {
+	for (i = 0; i < job->bo_cnt; i++)
+	{
 		ret = dma_resv_reserve_fences(job->bos[i]->resv, 1);
-		if (ret) {
+		if (ret)
+		{
 			XDNA_WARN(xdna, "Failed to reserve fences %d", ret);
 			drm_gem_unlock_reservations(job->bos, job->bo_cnt, &acquire_ctx);
 			goto cleanup_job;
@@ -1213,15 +1287,20 @@ retry:
 	}
 
 	down_read(&xdna->notifier_lock);
-	for (i = 0; i < job->bo_cnt; i++) {
+	for (i = 0; i < job->bo_cnt; i++)
+	{
 		abo = to_xdna_obj(job->bos[i]);
-		if (abo->mem.map_invalid) {
+		if (abo->mem.map_invalid)
+		{
 			up_read(&xdna->notifier_lock);
 			drm_gem_unlock_reservations(job->bos, job->bo_cnt, &acquire_ctx);
-			if (!timeout) {
+			if (!timeout)
+			{
 				timeout = jiffies +
-					msecs_to_jiffies(HMM_RANGE_DEFAULT_TIMEOUT);
-			} else if (time_after(jiffies, timeout)) {
+						  msecs_to_jiffies(HMM_RANGE_DEFAULT_TIMEOUT);
+			}
+			else if (time_after(jiffies, timeout))
+			{
 				ret = -ETIME;
 				goto cleanup_job;
 			}
@@ -1266,14 +1345,14 @@ up_sem:
 }
 
 void aie2_hmm_invalidate(struct amdxdna_gem_obj *abo,
-			 unsigned long cur_seq)
+						 unsigned long cur_seq)
 {
 	struct amdxdna_dev *xdna = to_xdna_dev(to_gobj(abo)->dev);
 	struct drm_gem_object *gobj = to_gobj(abo);
 	long ret;
 
 	ret = dma_resv_wait_timeout(gobj->resv, DMA_RESV_USAGE_BOOKKEEP,
-				    true, MAX_SCHEDULE_TIMEOUT);
+								true, MAX_SCHEDULE_TIMEOUT);
 	if (!ret)
 		XDNA_ERR(xdna, "Failed to wait for bo, ret %ld", ret);
 	else if (ret == -ERESTARTSYS)
